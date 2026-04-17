@@ -1,11 +1,10 @@
+import logging
 import re
 from pathlib import Path
 
 import yaml
 
-from ..utils.logger import get_logger
-
-logger = get_logger(__name__)
+logger = logging.getLogger(__name__)
 
 
 _EXTRACT_METADATA_REGEXP = re.compile(
@@ -14,10 +13,14 @@ _EXTRACT_METADATA_REGEXP = re.compile(
 )
 
 class SkillRegistry:
-    def __init__(self, skills_dir: Path):
+    def __init__(self, skills_dir: Path | None = None):
         self._skills_dir = skills_dir
         # mapping: skill name -> skill metadata
         self._registry: dict[str, dict[str, str] | None] = {}
+
+    def set_skills_dir(self, skills_dir: Path) -> "SkillRegistry":
+        self._skills_dir = skills_dir
+        return self
 
     @property
     def names(self) -> list[str]:
@@ -27,6 +30,8 @@ class SkillRegistry:
         """
             Возвращает путь до SKILL.md файла скилла
         """
+        if self._skills_dir is None:
+            raise ValueError("skills_dir is not configured")
         return self._skills_dir / name / "SKILL.md"
 
     def _load_skill(self, name: str) -> str:
@@ -94,7 +99,7 @@ class SkillRegistry:
             Обновляет registry, проходясь по директории skills
         """
         self._registry.clear()
-        if not self._skills_dir.is_dir():
+        if self._skills_dir is None or not self._skills_dir.is_dir():
             return
         for sub_dir in sorted(self._skills_dir.iterdir()):
             if not sub_dir.is_dir():

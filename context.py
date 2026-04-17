@@ -3,8 +3,8 @@ from datetime import date
 
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
-from .skill_registry import SkillRegistry
-from .prompts import CONTEXT_PROMPT
+from prompts import CONTEXT_PROMPT
+from project_services import project_services
 
 class PromptBuilder:
     BOOTSTRAP_FILES = ["AGENTS.md", "SOUL.md", "USER.md", "TOOLS.md"]
@@ -12,7 +12,7 @@ class PromptBuilder:
     def __init__(self, system_prompt: str, workspace: Path):
         self._system_prompt = system_prompt
         self._workspace = workspace
-        self._skills = SkillRegistry(workspace)
+        self._skills = project_services.get_skill_registry(workspace)
 
     def _build_available_skills_prompt(self) -> str:
         self._skills.update_registry()

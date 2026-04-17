@@ -21,39 +21,40 @@ class ToolSelectionResult(BaseModel):
 class ToolSelector:
     def __init__(
         self,
-        llm: GigaChat,
-        registry: ToolsRegistry,
+        llm: GigaChat | None = None,
+        registry: ToolsRegistry | None = None,
         threshold: float = 0.35,
         max_candidates: int = 8,
     ):
         self._llm = llm
-        self._registry = registry
+        self._registry = registry or ToolsRegistry()
         self._threshold = threshold
         self._max_candidates = max_candidates
         self._embeddings = GigaChatEmbeddings()
         self._vector_store = InMemoryVectorStore(self._embeddings)
         self._index_signature: tuple[tuple[str, str], ...] | None = None
+        self._selection_chain: RunnableSequence | None = None
+        self._rebuild_selection_chain()
 
-        self._selection_chain: RunnableSequence = (
-            ChatPromptTemplate.from_messages(
-                [
-                    (
-                        "system",
-                        TOOL_SELECTOR_SYSTEM_PROMPT,
-                    ),
-                    (
-                        "human",
-                        (
-                            "Задача пользователя:\n{task}\n\n"
-                            "Доступные инструменты:\n{tools_description}\n\n"
-                            "Разрешенные имена инструментов: {allowed_names}\n\n"
-                            "Выбери наиболее релевантные инструменты для решения задачи."
-                        ),
-                    ),
-                ]
-            )
-            | self._llm.with_structured_output(ToolSelectionResult)
-        )
+    def configure(
+        self,
+        *,
+        llm: GigaChat | None = None,
+        registry: ToolsRegistry | None = None,
+        threshold: float | None = None,
+        max_candidates: int | None = None,
+    ) -> "ToolSelector":
+        if llm is not None:
+            self._llm = llm
+        if registry is not None:
+            self._registry = registry
+        if threshold is not None:
+            self._threshold = threshold
+        if max_candidates is not None:
+            self._max_candidates = max_candidates
+
+        self._rebuild_selection_chain()
+        return self
 
     def select(self, task: str) -> list[BaseTool]:
         built_in_tools = self._registry.get_built_in()
@@ -71,6 +72,8 @@ class ToolSelector:
         if not candidate_tools:
             return built_in_tools
         if len(candidate_tools) <= 1:
+            return self._with_built_in_tools(candidate_tools)
+        if self._selection_chain is None:
             return self._with_built_in_tools(candidate_tools)
 
         tools_description = "\n".join(
@@ -95,6 +98,32 @@ class ToolSelector:
             # Fallback: keep vector-ranked shortlist if LLM returned nothing useful.
             return self._with_built_in_tools(candidate_tools)
         return self._with_built_in_tools(self._registry.get_by_names(selected_names))
+
+    def _rebuild_selection_chain(self) -> None:
+        if self._llm is None:
+            self._selection_chain = None
+            return
+
+        self._selection_chain = (
+            ChatPromptTemplate.from_messages(
+                [
+                    (
+                        "system",
+                        TOOL_SELECTOR_SYSTEM_PROMPT,
+                    ),
+                    (
+                        "human",
+                        (
+                            "Задача пользователя:\n{task}\n\n"
+                            "Доступные инструменты:\n{tools_description}\n\n"
+                            "Разрешенные имена инструментов: {allowed_names}\n\n"
+                            "Выбери наиболее релевантные инструменты для решения задачи."
+                        ),
+                    ),
+                ]
+            )
+            | self._llm.with_structured_output(ToolSelectionResult)
+        )
 
     def _rank_by_embeddings(self, task: str) -> list[tuple[str, float]]:
         selectable_tools_count = len(self._registry.get_non_built_in())
