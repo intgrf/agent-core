@@ -10,6 +10,8 @@ from langchain_gigachat.embeddings import GigaChatEmbeddings
 from prompts import TOOL_SELECTOR_SYSTEM_PROMPT
 from tools.registry import ToolsRegistry
 
+_UNSET = object()
+
 
 class ToolSelectionResult(BaseModel):
     tools: list[str] = Field(
@@ -39,12 +41,12 @@ class ToolSelector:
     def configure(
         self,
         *,
-        llm: GigaChat | None = None,
+        llm: GigaChat | None | object = _UNSET,
         registry: ToolsRegistry | None = None,
         threshold: float | None = None,
         max_candidates: int | None = None,
     ) -> "ToolSelector":
-        if llm is not None:
+        if llm is not _UNSET:
             self._llm = llm
         if registry is not None:
             self._registry = registry
